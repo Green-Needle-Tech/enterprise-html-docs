@@ -5,6 +5,8 @@ description: "Use when creating, editing, converting Markdown to, or exporting P
 
 # Enterprise HTML Documents
 
+> **Scope boundary:** this skill covers static styled DOCUMENTS. If the deliverable is an interactive app with JS state (practice exam, quiz, calculator, dashboard), use `interactive-html-apps` instead — the enterprise document frame (frontmatter, sign-off, glossary, version history) does not apply to apps.
+
 ## When to Use
 
 - Creating a new styled enterprise HTML document (workflow doc, technical spec, architecture doc, CR, effort statement, report, meeting plan)
@@ -254,11 +256,13 @@ Inline embedding is **MANDATORY** (never `<script src=...>`). Only embed Mermaid
 ## Theme Variants (Dark ↔ Light)
 
 A theme-converted copy of an existing doc is a **minor version bump** (new file e.g. `v1_1_0`, prior version preserved, version-history row added). Convert programmatically:
-1. Swap `:root` tokens (dark `#0D1117/#161B22/#1C2129/#E6EDF3/#8B949E/#30363D` ↔ light `#FFFFFF/#F7F7F5/#F1F1EF/#1A1A2E/#6B7280/#E5E7EB`), keeping `--accent` and mapping semantic colors (`--good` `#3FB950`↔`#059669`, `--bad` `#F85149`↔`#DC2626`, `--info` `#58A6FF`↔`#2563EB`).
-2. Swap body text (`#E6EDF3` ↔ `#37352F`), inline code (`#FF7B72` ↔ `#EB5757`), and hard-coded `rgba(...)` badges/gradients.
-3. Re-inject the theme-appropriate logo via `scripts/build_doc.py --theme light|dark`.
-4. Update version markers in `<title>`, `.doc-frontmatter`, footer, and prepend the new version as the **top row** of Version History (sorted descending; bold current/top and v1.0.0/bottom).
-5. Run `python3 scripts/verify_doc.py <doc.html> --theme-check light|dark` to confirm zero leftover hex tokens from the opposite theme, then render-verify.
+1. Swap `:root` tokens (dark `#0D1117/#161B22/#1C2129/#E6EDF3/#8B949E/#30363D/#21262D` ↔ light `#FFFFFF/#F7F7F5/#F1F1EF/#1A1A2E/#6B7280/#E5E7EB/#EDECE9` — the last pair is `--line-soft`), keeping `--accent` and mapping semantic colors (`--good` `#3FB950`↔`#059669`, `--bad` `#F85149`↔`#DC2626`, `--warn` `#D29922`↔`#B45309`, `--info` `#58A6FF`↔`#2563EB`).
+2. Swap body text (`#E6EDF3` ↔ `#37352F`), inline code (`#FF7B72` ↔ `#EB5757`), and **every hard-coded color outside the token block — hex AND `rgba(...)`**: callout background (`#F7F6F3` light ↔ dark surface), inline-code background, tag/badge backgrounds, gradient stops. Apply each swap via `assert doc.count(old) == n` tuples so a drifted selector fails loudly instead of silently skipping.
+3. **Accent contrast:** the light-mode accent `#5333FF` is nearly unreadable on dark backgrounds — re-tune it for the dark variant (e.g. `#7C6CFF`) and exclude the old accent value from the dark-remnant survivor list, since that change is intentional. Every other source-theme hex must still be absent.
+4. Re-inject the theme-appropriate logo via `scripts/build_doc.py --theme light|dark`.
+5. Update version markers in `<title>`, `.doc-frontmatter`, footer, and prepend the new version as the **top row** of Version History (sorted descending; bold current/top and v1.0.0/bottom).
+6. Run `python3 scripts/verify_doc.py <doc.html> --theme-check light|dark` to confirm zero leftover hex tokens from the opposite theme, then render-verify.
+7. **Content-integrity check — use a word-level diff, not a string compare.** A naive equality check on stripped text always fails because the CSS color swaps, version markers, and the new version-history row are expected differences. Instead: strip tags and base64 from both versions, normalize version strings to a placeholder, then `difflib.SequenceMatcher` on word lists — every opcode must map to a change on the intended-changes list (token block, hard-coded colors, version markers, history row); anything else is accidental content loss.
 
 ## Versioning Convention
 
