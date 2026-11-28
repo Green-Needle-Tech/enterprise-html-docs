@@ -1,258 +1,230 @@
 # Print Pipeline Reference
 
-## A4 @page CSS Template
+## Automated Preparation (Recommended)
 
-Replace the screen `<style>` block with this print-optimized version:
+Use `scripts/prepare_print.py` to run the mandatory pre-flight enterprise compliance gate, strip heading Lucide SVG icons safely, remove unused `<script>` blocks, inject A4 `@page` CSS (light or `--dark`), and warn about unsupported WeasyPrint CSS (`display: grid`, flex `gap:`, or unrendered Mermaid blocks):
+
+```bash
+python3 scripts/prepare_print.py \
+  -i <HOME>/enterprise-document/<PROJECT>/<DocumentID>-v1_0_0.html \
+  -o <HOME>/enterprise-document/<PROJECT>/<DocumentID>-v1_0_0_print.html
+# Add --dark for dark-theme HTML documents
+
+weasyprint <DocumentID>-v1_0_0_print.html <DocumentID>-v1_0_0.pdf
+```
+
+> **Mermaid diagrams in WeasyPrint:** WeasyPrint does **not** execute JavaScript. If the document contains `<pre class="mermaid">` diagrams, pre-render the DOM with headless Chromium first (`chromium-browser --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom 'file:///root/<doc>.html' > /root/<doc>_rendered.html`) so the inline `<svg>` diagrams are baked into the HTML before running `prepare_print.py` and `weasyprint`.
+
+## A4 `@page` CSS Template (Light Mode)
+
+Key design rules embedded in this template (matches `scripts/prepare_print.py`):
+- **No `position: running(hdr)` on the logo header:** keep `header.gnt-header` (logo + 7-field `.doc-frontmatter`) as a normal in-body block on page 1 so the logo never clips or collides with page-1 body text.
+- **Text-only running header on pages 2+:** `@top-center` prints `DOC-ID · Version · Title`, suppressed on page 1 via `@page :first { @top-center { content: none; } }`.
+- **No flex `gap` or `display: grid`:** all spacing uses margins on children so WeasyPrint renders accurately without warnings.
 
 ```css
-<style>
-  @page{
-    size:A4;
-    margin:18mm 14mm 20mm 14mm;
-    @top-left{content:element(hdr);}
-    @bottom-center{content:counter(page) " of " counter(pages);}
+@page {
+  size: A4;
+  margin: 18mm 14mm 20mm 14mm;
+  @top-center {
+    content: "DOC-TS-PROJ-2026-1023-01 · Version v1_0_0 · Document Title";
+    font-size: 7.5pt;
+    color: #6B7280;
+    border-bottom: 0.5pt solid #D1D5DB;
+    padding-bottom: 2mm;
+    width: 100%;
   }
-  @page :first{margin-top:8mm}
-
-  :root{
-    --ink:#1A1A2E;--muted:#6B7280;--line:#D1D5DB;--accent:#5333FF;
+  @bottom-center {
+    content: "Page " counter(page) " of " counter(pages);
+    font-size: 7.5pt;
+    color: #6B7280;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{
-    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue','Source Sans 3',system-ui,sans-serif;
-    color:var(--ink);background:#FFFFFF;line-height:1.45;font-size:9.5pt;
-  }
-  body{padding:0;max-width:none;margin:0}
+}
+@page :first {
+  margin-top: 10mm;
+  @top-center { content: none; }
+}
 
-  header.gnt-header{
-    position:running(hdr);
-    display:flex;align-items:center;justify-content:space-between;
-    padding:0 14mm 4mm;border-bottom:0.5pt solid var(--line);margin-bottom:4mm;
-    font-size:8pt;color:var(--muted);
-  }
-  .gnt-logo{height:9mm;width:auto;max-width:60mm;display:block}
-  .gnt-meta{text-align:right;line-height:1.3;font-size:7.5pt}
-  .gnt-meta strong{display:block;font-size:8.5pt;color:var(--ink);font-weight:600}
+:root {
+  --bg: #FFFFFF; --surface: #F7F7F5; --ink: #1A1A2E; --body: #37352F;
+  --muted: #6B7280; --line: #D1D5DB; --line-soft: #EDECE9; --accent: #5333FF;
+  --warn: #D97706; --good: #059669; --bad: #DC2626; --info: #2563EB;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', 'Source Sans 3', system-ui, sans-serif;
+  color: var(--body); background: #FFFFFF; line-height: 1.45; font-size: 9.5pt;
+}
+body { padding: 0; max-width: none; margin: 0; }
 
-  h1{font-size:22pt;font-weight:700;letter-spacing:-0.01em;margin:0 0 4mm;page-break-after:avoid}
-  h2{
-    font-size:13pt;font-weight:600;margin:8mm 0 2mm;
-    border-bottom:1pt solid var(--accent);padding-bottom:1.5mm;
-    page-break-after:avoid;break-after:avoid;
-  }
-  h3{font-size:10.5pt;font-weight:600;margin:5mm 0 1.5mm;page-break-after:avoid}
-  p{font-size:9pt;line-height:1.5;margin:1.5mm 0 2mm;color:#1F2937}
-  .subtitle{color:var(--muted);font-size:8.5pt;margin:2mm 0 4mm}
-  code{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;background:#F3F4F6;padding:0.4mm 1.2mm;border-radius:1.5pt;font-size:85%}
+header.gnt-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  padding-bottom: 4mm; border-bottom: 0.75pt solid var(--line); margin-bottom: 5mm;
+}
+.gnt-logo { height: 10mm; width: auto; max-width: 65mm; display: block; flex-shrink: 0; margin-right: 6mm; }
+.doc-frontmatter {
+  flex: 1; min-width: 0; text-align: right; line-height: 1.35;
+  font-size: 7.5pt; color: var(--muted); overflow-wrap: anywhere;
+}
+.doc-frontmatter .fm-id { font-weight: 600; color: var(--ink); }
+.doc-frontmatter .fm-title { font-size: 8.5pt; font-weight: 600; color: var(--ink); }
 
-  .icon{display:none!important}
+h1 { font-size: 20pt; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; margin: 0 0 4mm; page-break-after: avoid; break-after: avoid; }
+h2 {
+  font-size: 13pt; font-weight: 600; color: var(--ink); margin: 7mm 0 2.5mm;
+  border-bottom: 1pt solid var(--accent); padding-bottom: 1.5mm;
+  page-break-after: avoid; break-after: avoid;
+}
+h3 { font-size: 10.5pt; font-weight: 600; color: var(--ink); margin: 4.5mm 0 1.5mm; page-break-after: avoid; break-after: avoid; }
+p { font-size: 9pt; line-height: 1.5; margin: 1.5mm 0 2.5mm; color: var(--body); }
+.subtitle { color: var(--muted); font-size: 8.5pt; margin: 1.5mm 0 4mm; }
+code { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; background: #F3F4F6; color: #EB5757; padding: 0.4mm 1.2mm; border-radius: 1.5pt; font-size: 84%; }
 
-  .legend{display:flex;gap:6mm;flex-wrap:wrap;margin:3mm 0 5mm;padding:2mm 3mm;background:#F9FAFB;border:0.5pt solid var(--line);border-radius:2pt;page-break-inside:avoid}
-  .legend-item{display:flex;align-items:center;gap:1.5mm;font-size:8pt}
-  .dot{width:2mm;height:2mm;border-radius:50%}
+.icon { display: none !important; }
 
-  .diagram-card{background:#FFFFFF;border:0.5pt solid var(--line);border-radius:2pt;padding:3mm;margin:2mm 0 4mm;page-break-inside:avoid;break-inside:avoid}
-  .diagram-card svg{width:100%;height:auto;display:block;max-height:140mm}
+.legend { display: flex; flex-wrap: wrap; margin: 3mm 0 5mm; padding: 2mm 3mm; background: #F9FAFB; border: 0.5pt solid var(--line); border-radius: 2pt; page-break-inside: avoid; }
+.legend-item { display: flex; align-items: center; font-size: 8pt; margin-right: 5mm; margin-bottom: 1mm; }
+.dot { width: 2mm; height: 2mm; border-radius: 50%; margin-right: 1.5mm; }
 
-  table{width:100%;border-collapse:collapse;margin:2mm 0 5mm;font-size:7.5pt;page-break-inside:auto}
-  th{background:#F3F4F6;color:var(--ink);padding:1.5mm 2mm;text-align:left;font-weight:600;border:0.5pt solid var(--line);font-size:8pt}
-  td{padding:1.5mm 2mm;border:0.5pt solid var(--line);vertical-align:top;color:#1F2937}
-  tr{page-break-inside:avoid;break-inside:avoid}
+.diagram-card { background: #FFFFFF; border: 0.5pt solid var(--line); border-radius: 2pt; padding: 3mm; margin: 2mm 0 4mm; page-break-inside: avoid; break-inside: avoid; }
+.diagram-card svg { width: 100%; height: auto; display: block; max-height: 140mm; }
 
-  .note{
-    background:#FFFBEB;border-left:1.5pt solid #F59E0B;
-    padding:2.5mm 3mm;border-radius:1pt;margin:2mm 0 4mm;
-    font-size:8.5pt;color:#1F2937;page-break-inside:avoid;break-inside:avoid;
-  }
-  .note > .icon{display:none!important}
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 5mm; font-size: 7.8pt; page-break-inside: auto; }
+th { background: #F3F4F6; color: var(--ink); padding: 1.5mm 2mm; text-align: left; font-weight: 600; border: 0.5pt solid var(--line); font-size: 8pt; }
+td { padding: 1.5mm 2mm; border: 0.5pt solid var(--line); vertical-align: top; color: var(--body); word-wrap: break-word; overflow-wrap: break-word; }
+tr { page-break-inside: avoid; break-inside: avoid; }
 
-  .meta{font-size:7pt;color:var(--muted);margin-top:6mm;font-style:italic;border-top:0.5pt solid var(--line);padding-top:3mm}
-</style>
+#approval-signoff { page-break-inside: avoid; break-inside: avoid; }
+.signoff-table td { padding: 5mm 2.5mm; min-height: 10mm; }
+
+.note, .callout {
+  background: #F7F6F3; border-left: 1.5pt solid var(--warn);
+  padding: 2.5mm 3mm; border-radius: 1pt; margin: 2mm 0 4mm;
+  font-size: 8.5pt; color: var(--body); page-break-inside: avoid; break-inside: avoid;
+}
+.note > .icon, .callout > .icon { display: none !important; }
+
+.doc-footer { font-size: 7pt; color: var(--muted); margin-top: 6mm; font-style: italic; border-top: 0.5pt solid var(--line); padding-top: 3mm; }
 ```
 
-## Icon Stripping (Depth-Counting Regex)
+## Safe Heading Icon Stripping (Depth-Counting)
 
-Naive regex `<svg class="icon">.*?</svg>` fails on nested SVGs (Lucide icons wrapped in an outer container SVG). Use this depth-counting approach instead:
-
-**Off-by-one trap:** the needle `'<svg class="icon"'` is 17 characters — slice `text[i:i+18]` never matches and the strip silently removes NOTHING. Always slice `text[i:i+17]`. When icons are single non-nested `<svg>` roots (the common case for inline Lucide icons), a plain `re.sub(r'<svg class="icon"[^>]*>.*?</svg>', '', html, flags=re.DOTALL)` is sufficient and easier to get right; use depth-counting only when nested SVGs are actually present.
-
-```python
-def strip_icon_in_heading(text):
-    """Remove <svg class="icon"...>...</svg> blocks, handling nested SVGs."""
-    out = []
-    i = 0
-    while i < len(text):
-        if text[i:i+17] == '<svg class="icon"':
-            depth = 1
-            j = text.find('>', i) + 1
-            while j < len(text) and depth > 0:
-                if text[j:j+6] == '<svg ' or text[j:j+5] == '<svg':
-                    depth += 1
-                    j = text.find('>', j) + 1
-                elif text[j:j+6] == '</svg>':
-                    depth -= 1
-                    j += 6
-                else:
-                    j += 1
-            i = j  # skip past the balanced </svg>
-        else:
-            out.append(text[i])
-            i += 1
-    return ''.join(out)
-
-# Apply within h2/h3 blocks:
-import re
-def clean_heading(match):
-    tag = match.group(1)
-    inner = match.group(2)
-    cleaned = strip_icon_in_heading(inner)
-    return f'<{tag}>{cleaned}</{tag}>'
-
-content = re.sub(r'<(h2|h3)>(.*?)</\1>', clean_heading, content, flags=re.DOTALL)
-
-# Clean orphan </svg> tags left at start of heading text:
-content = re.sub(r'(<h[23][^>]*>)\s*</svg>\s*', r'\1', content)
-```
-
-## weasyprint Command
-
-```bash
-weasyprint input.html output.pdf
-```
-
-### Known Warnings
-- `Ignored 'display: grid'` — WeasyPrint does NOT support CSS grid at all. Grid containers are silently ignored and children stack vertically. This breaks stats grids, feature card layouts, and comparison grids. **Fix:** convert `display: grid; grid-template-columns: repeat(auto-fit, minmax(Npx, 1fr)); gap: M` to `display: flex; flex-wrap: wrap` + `.child { flex: 1 1 Npx; margin: 0.375rem; }` on each child.
-- `Ignored 'gap: M'` — WeasyPrint doesn't support `gap` on flex either. Replace with `margin` on children (half the gap value on each side).
-- `Invalid media type '(max-width: 640px)'` — WeasyPrint ignores `@media` queries with feature syntax. Responsive rules won't apply. Either inline the mobile styles or wrap them in `@media screen`.
-- Large base64 images may produce memory warnings on very large documents.
-
-### Grid → Flexbox Conversion Pattern
-
-Before running weasyprint, scan the HTML for `display: grid` and convert each instance:
+Naive regex `<svg class="icon">.*?</svg>` fails on nested SVGs (leaving orphan `</svg>` tags), and naive heading regex `<(h2|h3)>` misses headings with attributes like `<h2 id="sec-1">`. `scripts/prepare_print.py` uses this safe implementation (handles `class="icon"` at any attribute position, nested `<svg>`, self-closing tags, and unclosed-tag termination):
 
 ```python
 import re
 
-# Pattern: display: grid; grid-template-columns: repeat(auto-fit, minmax(Npx, 1fr)); gap: Mrem;
-# Convert to: display: flex; flex-wrap: wrap;
-# Then add to children: flex: 1 1 Npx; margin: 0.375rem;
-
-# Example conversion (do via patch tool or execute_code):
-# BEFORE:
-#   .stats-grid {
-#     display: grid;
-#     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-#     gap: 0.75rem;
-#     margin-bottom: 1.5rem;
-#   }
-# AFTER:
-#   .stats-grid {
-#     display: flex;
-#     flex-wrap: wrap;
-#     margin-bottom: 1.5rem;
-#   }
-#   .stats-grid .stat { flex: 1 1 160px; margin: 0.375rem; }
-```
-
-Also convert `display: flex; gap: M` patterns — replace `gap` with `margin` on children:
-```python
-# BEFORE: .header .meta { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-# AFTER:  .header .meta { display: flex; flex-wrap: wrap; }
-#         .header .meta > * { margin-right: 0.75rem; }
-```
-
-### Dark-Theme HTML → PDF (No Print CSS Override)
-
-When converting a dark-themed HTML document (GitHub-style `#0D1117` background) to PDF via weasyprint, do NOT add a `@media print` block that overrides to white backgrounds. WeasyPrint renders dark themes correctly as-is. A print override only changes `body` and `.card` backgrounds but leaves CSS variables (`--text-muted`, `--border`) and colored table cells (`td.green`, `td.warn`, `td.red`) with their dark-theme values — producing invisible text on white. Remove any existing `@media print` block before rendering.
-
-### Running Header Pattern (avoid logo clipping and title collision)
-
-Do NOT put the full screen header (logo `<img>` + metadata flex block) in a `position:running(hdr)` element — WeasyPrint renders the running element inside the page margin box, where a wide logo gets clipped and the block collides with page-1 body content. Instead:
-
-- Keep the logo + metadata header as a normal in-body block at the top of page 1 (it doubles as the document frontmatter).
-- Use a **text-only** `@top-center` string running header for pages 2+ (doc ID · version · title · classification), and suppress it on the first page: `@page :first{@top-center{content:none}}`.
-- Keep the page counter in `@bottom-center` on all pages.
-
-### Wide-Table Overflow (10+ columns)
-
-Under `table-layout:auto`, a table with many columns can exceed the printable width and silently clip the last columns past the right margin — WeasyPrint will not warn. For any table wider than ~8 columns:
-
-- Set `table-layout:fixed` and add an explicit `<colgroup>` with percentage widths summing to 100%.
-- Drop the font size one step (e.g. 7.5pt → 6.8pt) and shorten long cell values and headers ("Meets Expectations" → "Meets Exp.", "Band Min–Max (VND)" → "Band Min–Max").
-- Add `word-wrap:break-word; overflow-wrap:break-word` on `td` so long names wrap instead of forcing width.
-
-### Verification
-
-```bash
-pdfinfo output.pdf
-# Check: Pages count, Page size (should be 595.276 x 841.89 pts = A4), PDF version
-```
-
-Name the PDF with the source HTML's document ID and version (`<DocumentID>-v<major>_<minor>_<patch>.pdf`) and save it beside the HTML versions in the project folder.
-
-**Visual verification (two passes, both required):** `pdfinfo` checks page count and size, not layout. After it passes:
-
-1. **Structure pass (contact sheet):** `pdftoppm -png -r 60` all pages, stitch with PIL into a contact sheet (4 columns × ceil(N/4) rows), feed to `vision_analyze` — catches blank pages, missing page counters, gross breakage.
-2. **Layout pass (per-page, high-res):** `pdftoppm -png -r 110` the first 2–3 pages, any page holding the widest table, and the final page; feed each to `vision_analyze` asking specifically about overlapping elements, margin overflow, clipped columns, and header/title collision. A 60-dpi contact sheet CANNOT see subtle overlaps or a table column clipped past the right margin — a contact-sheet-only pass has approved PDFs that the user then rejected for layout defects.
-
-```bash
-pdftoppm -png -r 110 -f 1 -l 3 output.pdf /tmp/hi   # high-res layout check
-```
-
-## Full Pipeline Script
-
-```python
-import re, base64
-
-def generate_print_html(source_html_path, output_html_path):
-    """Convert a screen-version HTML to print-friendly A4 HTML."""
-    with open(source_html_path) as f:
-        src = f.read()
-
-    # 1. Replace style block with print CSS (use the template above)
-    print_css = open('print_style.css').read()  # or inline the CSS from above
-    new = re.sub(r'<style>.*?</style>', f'<style>{print_css}</style>', src, count=1, flags=re.DOTALL)
-
-    # 2. Strip Lucide icons from headings
-    def strip_icon_in_heading(text):
-        out = []
-        i = 0
-        while i < len(text):
-            if text[i:i+17] == '<svg class="icon"':
-                depth = 1
-                j = text.find('>', i) + 1
-                while j < len(text) and depth > 0:
-                    if text[j:j+6] == '<svg ' or text[j:j+5] == '<svg':
-                        depth += 1
-                        j = text.find('>', j) + 1
-                    elif text[j:j+6] == '</svg>':
+def strip_icon_svgs(text: str) -> str:
+    """Remove <svg ... class="...icon...">...</svg> blocks, including nested SVGs."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("<svg", i) and (i + 4 == n or text[i + 4] in " \t\r\n>/"):
+            open_end = text.find(">", i)
+            if open_end == -1:
+                out.append(text[i:])
+                break
+            open_tag = text[i : open_end + 1]
+            if re.search(r'\bclass\s*=\s*["\'][^"\']*\bicon\b[^"\']*["\']', open_tag):
+                if open_tag.endswith("/>"):
+                    i = open_end + 1
+                    continue
+                depth, j = 1, open_end + 1
+                while j < n and depth > 0:
+                    if text.startswith("<svg", j) and (j + 4 == n or text[j + 4] in " \t\r\n>/"):
+                        inner_end = text.find(">", j)
+                        if inner_end == -1:
+                            j = n
+                            break
+                        if not text[j : inner_end + 1].endswith("/>"):
+                            depth += 1
+                        j = inner_end + 1
+                    elif text.startswith("</svg>", j):
                         depth -= 1
                         j += 6
                     else:
                         j += 1
                 i = j
-            else:
-                out.append(text[i])
-                i += 1
-        return ''.join(out)
+                continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
 
-    def clean_heading(match):
-        tag = match.group(1)
-        inner = match.group(2)
-        return f'<{tag}>{strip_icon_in_heading(inner)}</{tag}>'
+def strip_heading_icons(doc: str) -> str:
+    def _clean(m: re.Match[str]) -> str:
+        return f"<{m.group(1)}{m.group(2)}>{strip_icon_svgs(m.group(3)).lstrip()}</{m.group(1)}>"
+    doc = re.sub(r"<(h[23])(\b[^>]*)>(.*?)</\1>", _clean, doc, flags=re.IGNORECASE | re.DOTALL)
+    return re.sub(r"(<h[23]\b[^>]*>)\s*</svg>\s*", r"\1", doc, flags=re.IGNORECASE)
+```
 
-    new = re.sub(r'<(h2|h3)>(.*?)</\1>', clean_heading, new, flags=re.DOTALL)
-    new = re.sub(r'(<h[23][^>]*>)\s*</svg>\s*', r'\1', new)
+> **Note when swapping `<style>` blocks via `re.sub`:** always pass a `lambda _: f"<style>\n{print_css}</style>"` replacement so backslashes in CSS (such as Unicode escapes in `content:`) are never interpreted as regex group escapes.
 
-    # 3. Update title
-    new = new.replace('v1.7.0', 'v1.8.0 (Print)')
+## WeasyPrint Quirks & Conversions
 
-    with open(output_html_path, 'w') as f:
-        f.write(new)
+### Known Warnings
+- `Ignored 'display: grid'` — WeasyPrint does NOT support CSS Grid. Grid containers silently collapse into vertical stacks. Convert all grids to flexbox before rendering.
+- `Ignored 'gap: M'` — WeasyPrint ignores `gap` on flex containers too. Replace with `margin` on children (half the gap value on each side).
+- `Invalid media type '(max-width: 640px)'` — WeasyPrint ignores bare feature `@media` queries. Wrap in `@media screen and (max-width: 640px)` or remove.
+- Large base64 images or unused `<script>` bundles increase memory usage; strip `<script>` blocks before running WeasyPrint.
 
-    return output_html_path
+### Grid → Flexbox Conversion Pattern
 
-# Usage:
-# generate_print_html('doc_v1_7_0.html', 'doc_v1_8_0_print.html')
-# Then: weasyprint doc_v1_8_0_print.html doc_v1_8_0.pdf
+```css
+/* BEFORE */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+/* AFTER (WeasyPrint-safe) */
+.stats-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+.stats-grid .stat {
+  flex: 1 1 160px;
+  margin: 0.375rem;
+}
+```
+
+Replace flex `gap` with child margins:
+
+```css
+/* BEFORE */
+.card-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+/* AFTER */
+.card-row { display: flex; flex-wrap: wrap; }
+.card-row > * { margin-right: 0.75rem; margin-bottom: 0.75rem; }
+```
+
+### Dark-Theme HTML → PDF (No Light Print Override)
+
+When converting a dark-themed HTML document (`#0D1117` background) to PDF via WeasyPrint, do NOT add a `@media print` override that forces white backgrounds. A print override leaves dark-theme CSS variables (`--text-muted`, `--border`) and semantic cell colors (`td.green`, `td.warn`, `td.red`) intact, producing invisible text on white. Run `scripts/prepare_print.py --dark` — it strips `@media print` blocks and adds dark-compatible `@page` margins and page counters.
+
+### Wide-Table Overflow (10+ Columns)
+
+Under `table-layout: auto`, tables with many columns can silently clip past the right A4 margin without any WeasyPrint warning. For tables wider than ~8 columns:
+- Set `table-layout: fixed` with an explicit `<colgroup>` whose percentage widths sum to `100%`.
+- Step down font size (e.g. `7.8pt` → `6.8pt`) and shorten verbose headers (`"Meets Expectations"` → `"Meets Exp."`).
+- Keep `word-wrap: break-word; overflow-wrap: break-word` on `td`.
+
+## PDF Verification
+
+```bash
+pdfinfo <DocumentID>-v1_0_0.pdf
+# Verify: Page count, Page size = 595.276 x 841.89 pts (A4)
+```
+
+Save the PDF beside the HTML versions in `<HOME>/enterprise-document/<PROJECT>/` with the matching filename (`<DocumentID>-v<major>_<minor>_<patch>.pdf`).
+
+**Visual verification (two passes, both required):** `pdfinfo` verifies page count and size, not layout.
+1. **Structure pass (contact sheet):** `pdftoppm -png -r 60 output.pdf /tmp/lo`, stitch with PIL into a 4-column contact sheet, inspect with `vision_analyze` to catch blank pages, missing page counters, and gross breakage.
+2. **Layout pass (per-page, high-res):** inspect the first 2–3 pages, any page holding the widest table, and the final page at 110 dpi, checking explicitly for overlapping elements, margin overflow, clipped columns, and header/title collision:
+
+```bash
+pdftoppm -png -r 110 -f 1 -l 3 output.pdf /tmp/hi
 ```
