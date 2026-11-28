@@ -257,7 +257,7 @@ A theme-converted copy of an existing doc is a **minor version bump** (new file 
 1. Swap `:root` tokens (dark `#0D1117/#161B22/#1C2129/#E6EDF3/#8B949E/#30363D` ↔ light `#FFFFFF/#F7F7F5/#F1F1EF/#1A1A2E/#6B7280/#E5E7EB`), keeping `--accent` and mapping semantic colors (`--good` `#3FB950`↔`#059669`, `--bad` `#F85149`↔`#DC2626`, `--info` `#58A6FF`↔`#2563EB`).
 2. Swap body text (`#E6EDF3` ↔ `#37352F`), inline code (`#FF7B72` ↔ `#EB5757`), and hard-coded `rgba(...)` badges/gradients.
 3. Re-inject the theme-appropriate logo via `scripts/build_doc.py --theme light|dark`.
-4. Update version markers in `<title>`, `.doc-frontmatter`, footer, and Version History (bold first and current version).
+4. Update version markers in `<title>`, `.doc-frontmatter`, footer, and prepend the new version as the **top row** of Version History (sorted descending; bold current/top and v1.0.0/bottom).
 5. Run `python3 scripts/verify_doc.py <doc.html> --theme-check light|dark` to confirm zero leftover hex tokens from the opposite theme, then render-verify.
 
 ## Versioning Convention
@@ -269,8 +269,8 @@ A theme-converted copy of an existing doc is a **minor version bump** (new file 
 | Typo fix, table fix, CSS tweak | Patch (`v1.6.0→v1.6.1`) | **Rename** existing file | `DOC-CR-GE-2026-0828-01-v1_6_1.html` |
 
 - Never delete or overwrite prior major/minor versions; preserve lifecycle variants (e.g. 8-week vs 24-week) as first-class versions.
-- Always include a **Version History** table (last section; bold v1.0.0 and current version) and a **Glossary** for architecture, comparison matrices, specs, and converted docs.
-- Update `<title>`, `.doc-frontmatter`, footer, and Version History on every bump.
+- Always include a **Version History** table (last section) **sorted in strictly descending SemVer order** (newest/current version in the top row, oldest `v1.0.0` in the bottom row; bold the current top row and `v1.0.0` bottom row). Always include a **Glossary** for architecture, comparison matrices, specs, and converted docs.
+- Update `<title>`, `.doc-frontmatter`, footer, and prepend the new version row to Version History on every bump.
 
 ## Print-Friendly HTML + PDF Pipeline
 
@@ -305,13 +305,13 @@ Documents open locally via `file://` on Windows. Every deliverable must be a sin
 Before delivering any HTML version:
 1. **Tag balance:** zero unclosed or mismatched tags (`HTMLParser`, skipping void elements).
 2. **Self-contained (render deps only):** zero `<link`, `<script src=`, `@import`, `fonts.googleapis`, `<iframe`, `<object`, `<embed`, or external `<img src="http...` after stripping `<script>` blocks (citation `<a>` links allowed).
-3. **Version markers:** `<title>`, `.doc-frontmatter`, footer, and Version History all match the current version.
+3. **Version markers & order:** `<title>`, `.doc-frontmatter`, footer, and the top row of Version History all match the current version, and Version History rows are sorted strictly **descending** (newest first, `v1.0.0` last).
 4. **Section count:** `<h2>` count matches authored sections + Approval & Sign-Off + Glossary + Version History (never assert a guessed count).
 5. **Content integrity:** key phrases and figures from prior version/source preserved.
 6. **No placeholders:** zero `LOGO_B64`, `MERMAID_JS`, `PLACEHOLDER`, `TODO` (case-sensitive; Jira `"TO DO"` allowed), `XXX`, `TBD`, `AUTHOR_NAME`, or `{{...}}` after stripping `<script>` and base64 URIs.
 7. **File size:** record size (~48 KB for logo; ~3.4 MB if Mermaid embedded).
 8. **Approval & Sign-Off:** `#approval-signoff` + `.signoff-table` present with only content-relevant approver roles (per Relevance Filter), 5 columns, and blank Name/Signature/Remarks/Date cells.
-9. **Batch script:** run `python3 scripts/verify_doc.py <doc.html>` — automates checks 1–8 plus the 7-field `.doc-frontmatter` order/format/filename check and `Iris-SPM` prohibition in one pass.
+9. **Batch script:** run `python3 scripts/verify_doc.py <doc.html>` — automates checks 1–8 plus the 7-field `.doc-frontmatter` order/format/filename check, descending Version History order, and `Iris-SPM` prohibition in one pass.
 10. **Real browser render:** render at 1280px in headless Chromium (`--dump-dom` + `--screenshot=/root/<name>.png --window-size=1280,<height>`) and inspect crops with `vision_analyze`.
     - *Local `file://` note:* cloud browser tools block `file://`; use system Chromium with probe files directly under `/root/` (snap Chromium redirects `/tmp` writes into `/tmp/snap-private-tmp/snap.chromium/tmp/`).
     - *Vision-unavailable fallback:* if `vision_analyze` errors (e.g. OpenRouter guardrail), run PIL RGB probes asserting (a) non-blank frame, (b) dark pixels in top-left logo region (~280×50px), (c) accent color pixels present, and (d) dark pixels in footer rows, paired with `--dump-dom` greps; state in summary that inspection was programmatic.
@@ -324,7 +324,7 @@ Before delivering any HTML version:
 1. **Nested SVG icons** — wrapping `<svg>` inside `<svg class="icon">` breaks tag balance; use one `<svg>` root and depth-counting stripping (`scripts/prepare_print.py`).
 2. **WeasyPrint ignores `display: grid` and flex `gap`** — grids collapse vertically; convert to `display: flex; flex-wrap: wrap` with child margins (`references/print-pipeline.md`).
 3. **Large asset injection** — never paste 48 KB base64 or 3.3 MB JS via `patch`; use `LOGO_B64`/`MERMAID_JS` markers + `scripts/build_doc.py`.
-4. **Version history bookend** — bold only v1.0.0 and the current version; keep intermediate rows regular weight.
+4. **Version history order & bookend** — always sort rows **descending** (newest/current version on top, `v1.0.0` at the bottom), bolding only the current top row and `v1.0.0` bottom row; intermediate rows stay regular weight.
 5. **Restoring from wrong source** — when restoring a prior variant (e.g. 24-week vs 8-week), copy from the original saved file, not a derived copy.
 6. **Orphan `</svg>` after icon stripping** — clean with `re.sub(r'(<h[23]\b[^>]*>)\s*</svg>\s*', r'\1', doc)` (handled by `scripts/prepare_print.py`).
 7. **URL scan false positives on citations** — scan for render dependencies, not all `https?://` links (`verify_doc.py` handles this).

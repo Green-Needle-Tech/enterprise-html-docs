@@ -202,6 +202,56 @@ class TestVerifyDoc(unittest.TestCase):
             self.assertEqual(report["status"], "FAIL")
             self.assertTrue(any("must leave ['name'] blank" in e for e in report["errors"]))
 
+    def test_version_history_descending_order_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "DOC-TS-DEMO-2026-1023-01-v1_10_0.html"
+            doc = make_valid_doc(version="v1_10_0").replace(
+                "<tbody><tr><td><strong>v1_10_0</strong></td><td>2026-10-23</td><td>Alex Tan</td><td>Initial draft</td></tr></tbody>",
+                "<tbody>"
+                "<tr><td><strong>v1.10.0</strong></td><td>2026-10-25</td><td>Alex Tan</td><td>Multi-digit minor</td></tr>"
+                "<tr><td>v1.2.0</td><td>2026-10-24</td><td>Alex Tan</td><td>Add section</td></tr>"
+                "<tr><td><strong>v1.0.0</strong></td><td>2026-10-23</td><td>Alex Tan</td><td>Initial draft</td></tr>"
+                "</tbody>",
+            )
+            path.write_text(doc, encoding="utf-8")
+            report = verify_doc.verify_document(path)
+            self.assertEqual(report["status"], "PASS", msg=report["errors"])
+            self.assertEqual(report["version_history"], ["v1.10.0", "v1.2.0", "v1.0.0"])
+
+    def test_version_history_ascending_order_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "DOC-TS-DEMO-2026-1023-01-v1_2_0.html"
+            doc = make_valid_doc(version="v1_2_0").replace(
+                "<tbody><tr><td><strong>v1_2_0</strong></td><td>2026-10-23</td><td>Alex Tan</td><td>Initial draft</td></tr></tbody>",
+                "<tbody>"
+                "<tr><td><strong>v1.0.0</strong></td><td>2026-10-23</td><td>Alex Tan</td><td>Initial draft</td></tr>"
+                "<tr><td><strong>v1.2.0</strong></td><td>2026-10-24</td><td>Alex Tan</td><td>Second rev</td></tr>"
+                "</tbody>",
+            )
+            path.write_text(doc, encoding="utf-8")
+            report = verify_doc.verify_document(path)
+            self.assertEqual(report["status"], "FAIL")
+            self.assertTrue(any("must be sorted descending" in e for e in report["errors"]))
+            self.assertTrue(any("Top Version History row" in e for e in report["errors"]))
+
+    def test_version_history_duplicate_and_out_of_order_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "DOC-TS-DEMO-2026-1023-01-v1_2_0.html"
+            doc = make_valid_doc(version="v1_2_0").replace(
+                "<tbody><tr><td><strong>v1_2_0</strong></td><td>2026-10-23</td><td>Alex Tan</td><td>Initial draft</td></tr></tbody>",
+                "<tbody>"
+                "<tr><td><strong>v1_2_0</strong></td><td>2026-10-25</td><td>Alex Tan</td><td>Latest</td></tr>"
+                "<tr><td>v1_0_0</td><td>2026-10-23</td><td>Alex Tan</td><td>Initial</td></tr>"
+                "<tr><td>v1_1_0</td><td>2026-10-24</td><td>Alex Tan</td><td>Middle out of order</td></tr>"
+                "<tr><td>v1_1_0</td><td>2026-10-24</td><td>Alex Tan</td><td>Duplicate</td></tr>"
+                "</tbody>",
+            )
+            path.write_text(doc, encoding="utf-8")
+            report = verify_doc.verify_document(path)
+            self.assertEqual(report["status"], "FAIL")
+            self.assertTrue(any("must be sorted descending" in e for e in report["errors"]))
+            self.assertTrue(any("Duplicate version row" in e for e in report["errors"]))
+
 
 class TestExtractProse(unittest.TestCase):
     def test_extracts_clean_prose_skips_code_frontmatter_and_signoff(self) -> None:

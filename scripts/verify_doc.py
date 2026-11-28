@@ -43,6 +43,7 @@ VOID_ELEMENTS = frozenset(
 
 DOC_ID_RE = re.compile(r"^DOC-[A-Z0-9]+-[A-Z0-9]+-\d{4}-\d{4}-\d{2}$")
 VERSION_LINE_RE = re.compile(r"^Version\s+(v\d+_\d+_\d+)$")
+SEMVER_RE = re.compile(r"\bv?(\d+)[._](\d+)[._](\d+)\b", re.IGNORECASE)
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FILENAME_RE = re.compile(r"^(DOC-[A-Z0-9]+-[A-Z0-9]+-\d{4}-\d{4}-\d{2})-(v\d+_\d+_\d+)(?:_print)?\.html$")
 
@@ -51,6 +52,14 @@ LIGHT_THEME_HEX = ("#37352F", "#F7F7F5", "#F1F1EF", "#EDECE9", "#EB5757")
 
 EXPECTED_SIGNOFF_HEADERS = ["role", "name", "signature", "remarks", "date"]
 UNRESOLVED_AUTHOR_TOKENS = ("author_name", "{{author}}", "tbd", "todo", "placeholder", "[name]", "xxx")
+
+
+def parse_semver(text: str) -> tuple[int, int, int] | None:
+    """Extract numeric (major, minor, patch) SemVer tuple from strings like v1_2_0 or v1.2.0."""
+    m = SEMVER_RE.search(text)
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
 
 
 class TagBalanceParser(HTMLParser):
@@ -106,7 +115,7 @@ class TagBalanceParser(HTMLParser):
 
 
 class StructureExtractor(HTMLParser):
-    """Extract structural metadata (title, h1, h2, frontmatter, signoff, header nesting)."""
+    """Extract structural metadata (title, h1, h2, frontmatter, signoff, version history, header nesting)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -146,6 +155,18 @@ class StructureExtractor(HTMLParser):
         self.signoff_headers: list[str] = []
         self.signoff_rows: list[list[str]] = []
 
+        self._awaiting_vh_table = False
+        self.version_history_table_found = False
+        self._in_vh_table = False
+        self._vh_table_depth = 0
+        self._vh_in_thead = False
+        self._vh_in_tbody = False
+        self._vh_cell_tag: str | None = None
+        self._vh_cell_buf: list[str] = []
+        self._vh_current_row: list[str] = []
+        self.version_history_headers: list[str] = []
+        self.version_history_rows: list[list[str]] = []
+
         self.logo_imgs: list[dict[str, str]] = []
         self._skip_text_depth = 0
 
@@ -181,6 +202,7 @@ class StructureExtractor(HTMLParser):
         if tag_l == "h2":
             self.in_h2 = True
             self.h2_buf = []
+            self._awaiting_vh_table = False
 
         if tag_l == "img":
             if "gnt-logo" in cls or am.get("src", "").startswith("data:image/svg+xml;base64,"):
@@ -211,6 +233,13 @@ class StructureExtractor(HTMLParser):
                 self._signoff_table_depth = 1
             elif self._in_signoff_table:
                 self._signoff_table_depth += 1
+            elif self._awaiting_vh_table and not self._in_vh_table:
+                self.version_history_table_found = True
+                self._in_vh_table = True
+                self._vh_table_depth = 1
+                self._awaiting_vh_table = False
+            elif self._in_vh_table:
+                self._vh_table_depth += 1
 
         if self._in_signoff_table:
             if tag_l == "thead":
@@ -222,6 +251,17 @@ class StructureExtractor(HTMLParser):
             elif tag_l in ("th", "td"):
                 self._in_cell_tag = tag_l
                 self._cell_buf = []
+
+        if self._in_vh_table:
+            if tag_l == "thead":
+                self._vh_in_thead = True
+            elif tag_l == "tbody":
+                self._vh_in_tbody = True
+            elif tag_l == "tr":
+                self._vh_current_row = []
+            elif tag_l in ("th", "td"):
+                self._vh_cell_tag = tag_l
+                self._vh_cell_buf = []
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag_l = tag.lower()
@@ -246,8 +286,14 @@ class StructureExtractor(HTMLParser):
             self.h1_list.append(_norm_ws("".join(self.h1_buf)))
             self.in_h1 = False
         elif tag_l == "h2" and self.in_h2:
-            self.h2_list.append(_norm_ws("".join(self.h2_buf)))
+            h2_text = _norm_ws("".join(self.h2_buf))
+            self.h2_list.append(h2_text)
             self.in_h2 = False
+            h2_l = h2_text.lower()
+            if not self.version_history_table_found and (
+                "version history" in h2_l or "document history" in h2_l
+            ):
+                self._awaiting_vh_table = True
 
         if tag_l == "div" and self._fm_depth > 0:
             if self._fm_depth == 2:
@@ -281,6 +327,29 @@ class StructureExtractor(HTMLParser):
                 if self._signoff_table_depth == 0:
                     self._in_signoff_table = False
 
+        if self._in_vh_table:
+            if tag_l in ("th", "td") and self._vh_cell_tag == tag_l:
+                self._vh_current_row.append(_norm_ws("".join(self._vh_cell_buf)))
+                self._vh_cell_tag = None
+            elif tag_l == "tr":
+                if self._vh_in_thead and self._vh_current_row:
+                    self.version_history_headers = self._vh_current_row
+                elif self._vh_in_tbody and self._vh_current_row:
+                    self.version_history_rows.append(self._vh_current_row)
+                elif not self._vh_in_thead and not self._vh_in_tbody and self._vh_current_row:
+                    if not self.version_history_headers:
+                        self.version_history_headers = self._vh_current_row
+                    else:
+                        self.version_history_rows.append(self._vh_current_row)
+            elif tag_l == "thead":
+                self._vh_in_thead = False
+            elif tag_l == "tbody":
+                self._vh_in_tbody = False
+            elif tag_l == "table":
+                self._vh_table_depth -= 1
+                if self._vh_table_depth == 0:
+                    self._in_vh_table = False
+
     def handle_data(self, data: str) -> None:
         if self._skip_text_depth > 0:
             return
@@ -296,6 +365,8 @@ class StructureExtractor(HTMLParser):
                 self._fm_title_buf.append(data)
         if self._in_cell_tag is not None:
             self._cell_buf.append(data)
+        if self._vh_cell_tag is not None:
+            self._vh_cell_buf.append(data)
 
 
 def _norm_ws(text: str) -> str:
@@ -500,8 +571,45 @@ def verify_document(
                     )
 
     h2_lower = [h.lower() for h in struct.h2_list]
-    if not any("version history" in h or "document history" in h for h in h2_lower):
+    has_vh_h2 = any("version history" in h or "document history" in h for h in h2_lower)
+    if not has_vh_h2:
         errors.append("[frame] Missing Version History <h2> section")
+    else:
+        if not struct.version_history_table_found:
+            errors.append("[version-history] Missing <table> in Version History section")
+        elif not struct.version_history_rows:
+            errors.append("[version-history] Version History table has 0 rows")
+        else:
+            parsed_vh: list[tuple[tuple[int, int, int], str]] = []
+            for idx, row in enumerate(struct.version_history_rows, start=1):
+                raw_ver = row[0] if row else ""
+                sv = parse_semver(raw_ver)
+                if sv is None:
+                    errors.append(
+                        f"[version-history] Row {idx} version cell is not valid SemVer: {raw_ver!r}"
+                    )
+                else:
+                    parsed_vh.append((sv, raw_ver))
+            for i in range(len(parsed_vh) - 1):
+                prev_sv, prev_raw = parsed_vh[i]
+                curr_sv, curr_raw = parsed_vh[i + 1]
+                if prev_sv == curr_sv:
+                    errors.append(
+                        f"[version-history] Duplicate version row in Version History: {prev_raw!r} and {curr_raw!r}"
+                    )
+                elif prev_sv < curr_sv:
+                    errors.append(
+                        f"[version-history] Version History table must be sorted descending (newest first): "
+                        f"found {prev_raw!r} before {curr_raw!r}"
+                    )
+            if fm_version and parsed_vh:
+                fm_sv = parse_semver(fm_version)
+                if fm_sv is not None and parsed_vh[0][0] != fm_sv:
+                    errors.append(
+                        f"[version-history] Top Version History row ({parsed_vh[0][1]!r}) must match "
+                        f"current frontmatter version ({fm_version!r}) when sorted descending"
+                    )
+
     if not any("glossary" in h for h in h2_lower):
         warnings.append("[frame] No Glossary <h2> section found (required for enterprise specs, architecture, and converted docs)")
 
@@ -567,6 +675,7 @@ def verify_document(
         "h2_count": len(struct.h2_list),
         "h2_titles": struct.h2_list,
         "signoff_roles": [r[0] for r in struct.signoff_rows if r],
+        "version_history": [r[0] for r in struct.version_history_rows if r],
         "errors": errors,
         "warnings": warnings,
     }
